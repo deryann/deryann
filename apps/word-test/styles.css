@@ -205,6 +205,17 @@ input {
   gap: 12px;
 }
 
+/* 設定畫面底部：學生模式／老師模式 */
+.mode-option {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mode-option p {
+  margin: 0;
+}
+
 /* 設定畫面 */
 .user-list {
   display: grid;

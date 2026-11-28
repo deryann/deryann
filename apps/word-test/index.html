@@ -97,9 +97,15 @@
         </div>
       </section>
 
-      <div class="actions">
-        <button id="startBtn" class="btn btn-primary btn-lg">開始測驗</button>
-        <button id="teacherModeBtn" class="btn btn-text">老師模式：由大人播放發音並批改</button>
+      <div class="action-pair">
+        <div class="mode-option">
+          <button id="startBtn" class="btn btn-primary btn-lg btn-block" aria-describedby="startBtnDesc">學生模式</button>
+          <p id="startBtnDesc" class="muted small center">自己聽、自己拼</p>
+        </div>
+        <div class="mode-option">
+          <button id="teacherModeBtn" class="btn btn-outline btn-lg btn-block" aria-describedby="teacherModeBtnDesc">老師模式</button>
+          <p id="teacherModeBtnDesc" class="muted small center">由大人播放發音並批改</p>
+        </div>
       </div>
     </div>
   </main>
