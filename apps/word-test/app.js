@@ -127,12 +127,15 @@ async function init() {
       name.textContent = user;
       button.append(initial, name);
 
-      button.addEventListener('click', () => {
-        selectedUser = user;
-        updatePressed(userList, button);
-      });
+      button.addEventListener('click', () => selectUser(user, button));
       userList.appendChild(button);
     });
+
+    // 還原上次選的考生
+    const savedUser = SettingsStore.restoreUser(safeGetItem(SettingsStore.KEYS.user), appConfig.Users);
+    if (savedUser) {
+      selectUser(savedUser, userList.children[appConfig.Users.indexOf(savedUser)]);
+    }
 
     // 載入所有測驗卷
     await loadAvailableTests();
@@ -174,10 +177,34 @@ async function loadAvailableTests() {
   // 最後加上「自訂單字」選項
   initCustomTest();
 
-  // 預設選擇測驗卷，並同步更新題目範圍
-  if (availableTests.includes(defaultTest)) {
-    selectTest(defaultTest);
+  // 還原上次選的測驗卷（沒有記錄就用預設考卷），再還原同一份卷的題目範圍
+  // selectTest 會把範圍重設並寫回 localStorage，所以要先讀出記錄
+  const savedRange = safeGetItem(SettingsStore.KEYS.range);
+  const initialTest = SettingsStore.restoreTest(
+    safeGetItem(SettingsStore.KEYS.test), availableTests, CUSTOM_TEST_KEY, defaultTest
+  );
+  if (initialTest) {
+    selectTest(initialTest);
+    const range = SettingsStore.restoreRange(savedRange, initialTest, parseInt(rangeEnd.max));
+    if (range && Object.keys(testData[initialTest] || {}).length > 0) {
+      rangeStart.value = range.start;
+      rangeEnd.value = range.end;
+      saveRange();
+    }
   }
+}
+
+// 選擇考生
+function selectUser(user, button) {
+  selectedUser = user;
+  updatePressed(userList, button);
+  safeSetItem(SettingsStore.KEYS.user, user);
+}
+
+// 記住目前考卷的題目範圍
+function saveRange() {
+  if (!selectedTest) return;
+  safeSetItem(SettingsStore.KEYS.range, SettingsStore.serializeRange(selectedTest, rangeStart.value, rangeEnd.value));
 }
 
 // 更新一組按鈕的選取狀態
@@ -190,6 +217,7 @@ function updatePressed(container, pressedButton) {
 // 選擇測驗卷，並更新題目範圍
 function selectTest(testName) {
   selectedTest = testName;
+  safeSetItem(SettingsStore.KEYS.test, testName);
   updatePressed(testList, testList.querySelector(`[data-test="${testName}"]`));
   customPanel.hidden = testName !== CUSTOM_TEST_KEY;
   updateRangeForSelectedTest();
@@ -228,6 +256,7 @@ function updateRangeForSelectedTest({ keepRange = false } = {}) {
   rangeStart.value = start;
   rangeEnd.value = end;
   rangeTotal.textContent = `這份卷共 ${maxNum} 題`;
+  saveRange();
 }
 
 // ===== localStorage 存取（無痕模式等情況可能丟例外，一律吞掉） =====
@@ -409,6 +438,13 @@ document.querySelectorAll('.voice-select').forEach(select => {
   });
 });
 
+// 試聽用的單字：還原上次輸入的內容，打字就記住
+const tryWordInput = document.getElementById('tryWordInput');
+tryWordInput.value = safeGetItem(SettingsStore.KEYS.tryWord) || '';
+tryWordInput.addEventListener('input', () => {
+  safeSetItem(SettingsStore.KEYS.tryWord, tryWordInput.value);
+});
+
 // 試聽：念使用者輸入的單字，沒輸入就念 "English"
 document.querySelectorAll('[data-try-voice]').forEach(button => {
   button.addEventListener('click', () => {
@@ -417,8 +453,7 @@ document.querySelectorAll('[data-try-voice]').forEach(button => {
       return;
     }
     const slot = Number(button.dataset.tryVoice);
-    const tryInput = document.getElementById('tryWordInput');
-    const text = tryInput.value.trim() || DEFAULT_TRY_WORD;
+    const text = tryWordInput.value.trim() || DEFAULT_TRY_WORD;
     const voice = slot === 0 ? voice1 : voice2;
 
     speechSynthesis.cancel();
@@ -587,7 +622,14 @@ function normalizeRange() {
 
   rangeStart.value = start;
   rangeEnd.value = end;
+  saveRange();
 }
+
+// 隨機抽 20 題的勾選狀態
+randomCheck.checked = SettingsStore.restoreBoolean(safeGetItem(SettingsStore.KEYS.random));
+randomCheck.addEventListener('change', () => {
+  safeSetItem(SettingsStore.KEYS.random, String(randomCheck.checked));
+});
 
 // 切換畫面
 function showScreen(screen) {
@@ -1210,8 +1252,18 @@ function normalizeSecondsInput(input) {
   input.value = String(readSecondsInput(input));
 }
 
-autoGapSeconds.addEventListener('change', () => normalizeSecondsInput(autoGapSeconds));
-autoAnswerSeconds.addEventListener('change', () => normalizeSecondsInput(autoAnswerSeconds));
+// 秒數設定：還原上次的值（不合法就用預設值），改了就記住
+[
+  [autoGapSeconds, SettingsStore.KEYS.gapSeconds],
+  [autoAnswerSeconds, SettingsStore.KEYS.answerSeconds],
+].forEach(([input, key]) => {
+  const saved = safeGetItem(key);
+  if (saved !== null) input.value = String(AutoPlay.parseSeconds(saved, Number(input.defaultValue)));
+  input.addEventListener('change', () => {
+    normalizeSecondsInput(input);
+    safeSetItem(key, input.value);
+  });
+});
 
 // 為每次進入老師模式建立一個新的自動播放器
 function createTeacherAutoPlayer() {
